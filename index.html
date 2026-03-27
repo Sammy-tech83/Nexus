@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NEXUS — Crypto Wallet Bot</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet"/>
+<!-- ethers.js v5 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
+<style>
+:root {
+  --bg: #06060a;
+  --surface: #0f0f18;
+  --card: rgba(255,255,255,0.03);
+  --border: rgba(255,255,255,0.07);
+  --border-hi: rgba(255,255,255,0.14);
+  --text: #eceaf5;
+  --muted: rgba(236,234,245,0.4);
+  --dim: rgba(236,234,245,0.2);
+  --green: #00ffb3;
+  --red: #ff4566;
+  --yellow: #ffd166;
+  --blue: #4d9fff;
+  --sans: 'Space Grotesk', sans-serif;
+  --mono: 'Fira Code', monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ambient glow */
+body::before {
+  content: '';
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(ellipse 50% 35% at 50% 0%, rgba(0,255,179,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 30% 40% at 100% 60%, rgba(77,159,255,0.05) 0%, transparent 60%),
+    radial-gradient(ellipse 25% 25% at 0% 80%, rgba(255,209,102,0.04) 0%, transparent 55%);
+}
+
+/* ── TOP BAR ── */
+.topbar {
+  position: relative; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(6,6,10,0.9);
+  backdrop-filter: blur(12px);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex; align-items: center; gap: 10px;
+}
+
+.brand-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, var(--green), var(--blue));
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+}
+
+.brand-name {
+  font-size: 18px; font-weight: 700; letter-spacing: -0.5px;
+}
+
+.brand-name span { color: var(--green); }
+
+.chain-selector {
+  display: flex; align-items: center; gap: 8px;
+}
+
+.chain-select {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 7px 12px;
+  outline: none;
+  cursor: pointer;
+  transition: border-color .2s;
+}
+
+.chain-select:focus { border-color: var(--green); }
+.chain-select option { background: #0f0f18; }
+
+.wallet-status {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--red);
+  transition: background .3s;
+}
+
+.status-dot.connected { background: var(--green); animation: blink 2s infinite; }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ── MAIN LAYOUT ── */
+.main {
+  display: flex; flex: 1; overflow: hidden;
+  position: relative; z-index: 1;
+}
+
+/* ── SIDEBAR ── */
+.sidebar {
+  width: 280px; flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  background: rgba(15,15,24,0.6);
+}
+
+.sidebar-section {
+  padding: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-label {
+  font-family: var(--mono);
+  font-size: 9px; letter-spacing: 2.5px;
+  text-transform: uppercase; color: var(--muted);
+  margin-bottom: 12px;
+}
+
+/* Private key input */
+.key-input-wrap { position: relative; }
+
+.key-input {
+  width: 100%;
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 40px 11px 12px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px; outline: none;
+  transition: border-color .2s;
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
+.key-input.revealed {
+  -webkit-text-security: none;
+  text-security: none;
+}
+
+.key-input:focus { border-color: rgba(0,255,179,0.4); }
+.key-input::placeholder { color: var(--dim); font-size: 10px; }
+
+.key-toggle {
+  position: absolute; right: 10px; top: 50%;
+  transform: translateY(-50%);
+  background: none; border: none;
+  color: var(--muted); cursor: pointer;
+  font-size: 14px; padding: 2px;
+  transition: color .15s;
+}
+.key-toggle:hover { color: var(--text); }
+
+.connect-btn {
+  width: 100%; margin-top: 10px;
+  background: linear-gradient(135deg, rgba(0,255,179,0.15), rgba(77,159,255,0.1));
+  border: 1px solid rgba(0,255,179,0.3);
+  border-radius: 10px;
+  padding: 10px;
+  color: var(--green);
+  font-family: var(--sans);
+  font-size: 13px; font-weight: 600;
+  letter-spacing: 1px; cursor: pointer;
+  transition: all .2s;
+}
+
+.connect-btn:hover {
+  background: linear-gradient(135deg, rgba(0,255,179,0.22), rgba(77,159,255,0.15));
+  border-color: rgba(0,255,179,0.5);
+}
+
+.connect-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+/* Wallet info */
+.wallet-info { display: none; }
+
+.wallet-addr-display {
+  font-family: var(--mono); font-size: 11px;
+  color: var(--green);
+  word-break: break-all;
+  background: rgba(0,255,179,0.05);
+  border: 1px solid rgba(0,255,179,0.15);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.balances { display: flex; flex-direction: column; gap: 6px; }
+
+.balance-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.balance-sym {
+  font-family: var(--mono);
+  font-size: 11px; font-weight: 600;
+  color: var(--text);
+}
+
+.balance-val {
+  font-family: var(--mono);
+  font-size: 12px; color: var(--green);
+}
+
+.disconnect-btn {
+  width: 100%; margin-top: 12px;
+  background: rgba(255,69,102,0.08);
+  border: 1px solid rgba(255,69,102,0.2);
+  border-radius: 8px; padding: 8px;
+  color: var(--red);
+  font-family: var(--mono); font-size: 11px;
+  cursor: pointer; transition: all .15s;
+}
+.disconnect-btn:hover { background: rgba(255,69,102,0.14); }
+
+/* Commands reference */
+.commands-list {
+  flex: 1; overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.cmd-group { margin-bottom: 16px; }
+
+.cmd-group-title {
+  font-family: var(--mono);
+  font-size: 9px; letter-spacing: 2px;
+  color: var(--yellow); text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+.cmd-example {
+  background: rgba(255,255,255,0.025);
+  border-left: 2px solid var(--border-hi);
+  border-radius: 0 6px 6px 0;
+  padding: 7px 10px;
+  font-family: var(--mono);
+  font-size: 10px; color: var(--muted);
+  margin-bottom: 5px; cursor: pointer;
+  transition: all .15s; line-height: 1.5;
+}
+
+.cmd-example:hover {
+  border-left-color: var(--green);
+  color: var(--text);
+  background: rgba(0,255,179,0.04);
+}
+
+/* ── CHAT AREA ── */
+.chat-wrap {
+  flex: 1; display: flex; flex-direction: column; overflow: hidden;
+}
+
+.messages {
+  flex: 1; overflow-y: auto;
+  padding: 24px 28px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+
+/* Message bubbles */
+.msg {
+  display: flex; gap: 12px; max-width: 80%;
+  animation: msgIn .3s ease both;
+}
+
+.msg.user { align-self: flex-end; flex-direction: row-reverse; }
+.msg.bot  { align-self: flex-start; }
+
+@keyframes msgIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+.msg-avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; flex-shrink: 0;
+  border: 1px solid var(--border);
+}
+
+.msg.user .msg-avatar { background: rgba(77,159,255,0.15); }
+.msg.bot  .msg-avatar { background: rgba(0,255,179,0.1); }
+
+.msg-bubble {
+  padding: 12px 16px;
+  border-radius: 16px;
+  font-size: 14px; line-height: 1.6;
+  max-width: 100%;
+}
+
+.msg.user .msg-bubble {
+  background: rgba(77,159,255,0.12);
+  border: 1px solid rgba(77,159,255,0.2);
+  border-top-right-radius: 4px;
+  color: var(--text);
+}
+
+.msg.bot .msg-bubble {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-top-left-radius: 4px;
+}
+
+/* Transaction confirm card */
+.tx-confirm-card {
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--border-hi);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-top: 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.tx-row {
+  display: flex; justify-content: space-between;
+  margin-bottom: 6px; gap: 12px;
+}
+.tx-row:last-child { margin-bottom: 0; }
+
+.tx-key { color: var(--muted); }
+.tx-val { color: var(--text); word-break: break-all; text-align: right; }
+.tx-val.green { color: var(--green); }
+.tx-val.yellow { color: var(--yellow); }
+
+.tx-actions {
+  display: flex; gap: 8px; margin-top: 12px;
+}
+
+.btn-confirm {
+  flex: 1; padding: 9px;
+  background: rgba(0,255,179,0.12);
+  border: 1px solid rgba(0,255,179,0.3);
+  border-radius: 8px;
+  color: var(--green);
+  font-family: var(--sans); font-weight: 600; font-size: 13px;
+  cursor: pointer; transition: all .15s;
+}
+.btn-confirm:hover { background: rgba(0,255,179,0.2); }
+.btn-confirm:disabled { opacity:.4; cursor:not-allowed; }
+
+.btn-cancel {
+  flex: 1; padding: 9px;
+  background: rgba(255,69,102,0.08);
+  border: 1px solid rgba(255,69,102,0.2);
+  border-radius: 8px;
+  color: var(--red);
+  font-family: var(--sans); font-weight: 600; font-size: 13px;
+  cursor: pointer; transition: all .15s;
+}
+.btn-cancel:hover { background: rgba(255,69,102,0.14); }
+
+/* status badges */
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px; border-radius: 20px;
+  font-family: var(--mono); font-size: 10px;
+  letter-spacing: .5px;
+}
+
+.badge.success { background: rgba(0,255,179,0.1); color: var(--green); border: 1px solid rgba(0,255,179,0.2); }
+.badge.error   { background: rgba(255,69,102,0.1); color: var(--red);   border: 1px solid rgba(255,69,102,0.2); }
+.badge.pending { background: rgba(255,209,102,0.1); color: var(--yellow); border: 1px solid rgba(255,209,102,0.2); }
+.badge.info    { background: rgba(77,159,255,0.1); color: var(--blue);  border: 1px solid rgba(77,159,255,0.2); }
+
+.tx-hash-link {
+  color: var(--blue); text-decoration: none;
+  font-family: var(--mono); font-size: 11px;
+}
+.tx-hash-link:hover { text-decoration: underline; }
+
+/* typing indicator */
+.typing-indicator {
+  display: none;
+  align-self: flex-start;
+  padding: 12px 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px; border-top-left-radius: 4px;
+  gap: 5px; align-items: center;
+}
+.typing-indicator.show { display: flex; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: bounce .9s infinite; }
+.dot:nth-child(2) { animation-delay: .15s; }
+.dot:nth-child(3) { animation-delay: .3s; }
+@keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-5px)} }
+
+/* ── INPUT BAR ── */
+.input-bar {
+  flex-shrink: 0;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  background: rgba(6,6,10,0.95);
+  backdrop-filter: blur(12px);
+}
+
+.input-row {
+  display: flex; gap: 10px; align-items: flex-end;
+}
+
+.chat-input {
+  flex: 1;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 13px 18px;
+  color: var(--text);
+  font-family: var(--sans); font-size: 14px;
+  outline: none; resize: none;
+  transition: border-color .2s;
+  max-height: 120px; min-height: 48px;
+  line-height: 1.5;
+}
+
+.chat-input:focus { border-color: rgba(0,255,179,0.35); }
+.chat-input::placeholder { color: var(--muted); }
+
+.send-btn {
+  width: 48px; height: 48px; border-radius: 12px;
+  background: linear-gradient(135deg, var(--green), var(--blue));
+  border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; transition: transform .15s, opacity .2s;
+  flex-shrink: 0;
+}
+.send-btn:hover { transform: scale(1.05); }
+.send-btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+
+.input-hint {
+  margin-top: 8px;
+  font-family: var(--mono); font-size: 10px;
+  color: var(--dim); text-align: center; letter-spacing: .5px;
+}
+
+/* scrollbars */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+@media (max-width: 640px) {
+  .sidebar { display: none; }
+  .messages { padding: 16px; }
+  .input-bar { padding: 12px 16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-icon">⚡</div>
+    <div class="brand-name">NEX<span>US</span></div>
+  </div>
+  <div class="chain-selector">
+    <select class="chain-select" id="chainSelect" onchange="onChainChange()">
+      <option value="ethereum">🔷 Ethereum</option>
+      <option value="bsc">🟡 BNB Chain</option>
+      <option value="polygon">🟣 Polygon</option>
+      <option value="arbitrum">🔵 Arbitrum</option>
+      <option value="optimism">🔴 Optimism</option>
+      <option value="avalanche">🔺 Avalanche</option>
+      <option value="base">🔵 Base</option>
+      <option value="fantom">🌀 Fantom</option>
+    </select>
+  </div>
+  <div class="wallet-status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText" style="font-family:var(--mono);font-size:11px;color:var(--muted)">Not connected</span>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main">
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+
+    <!-- Connect -->
+    <div class="sidebar-section">
+      <div class="sidebar-label">Wallet</div>
+
+      <div id="connectForm">
+        <div class="key-input-wrap">
+          <input class="key-input" id="pkInput" placeholder="Paste private key (0x...)" />
+          <button class="key-toggle" onclick="toggleKey()" title="Show/hide">👁</button>
+        </div>
+        <button class="connect-btn" onclick="connectWallet()">CONNECT WALLET</button>
+      </div>
+
+      <div class="wallet-info" id="walletInfo">
+        <div class="wallet-addr-display" id="walletAddr">—</div>
+        <div class="balances" id="balances"></div>
+        <button class="disconnect-btn" onclick="disconnectWallet()">✕ Disconnect</button>
+      </div>
+    </div>
+
+    <!-- Command reference -->
+    <div class="commands-list">
+      <div class="sidebar-label">Command Examples</div>
+
+      <div class="cmd-group">
+        <div class="cmd-group-title">💸 Send</div>
+        <div class="cmd-example" onclick="fillCmd(this)">send 0.01 ETH to 0xAbc...123</div>
+        <div class="cmd-example" onclick="fillCmd(this)">send $5 worth of ETH to 0xAbc...123</div>
+        <div class="cmd-example" onclick="fillCmd(this)">transfer 100 USDT to 0xAbc...123</div>
+      </div>
+
+      <div class="cmd-group">
+        <div class="cmd-group-title">📊 Balance</div>
+        <div class="cmd-example" onclick="fillCmd(this)">what's my balance</div>
+        <div class="cmd-example" onclick="fillCmd(this)">check balance of 0xAbc...123</div>
+        <div class="cmd-example" onclick="fillCmd(this)">how much ETH do I have</div>
+      </div>
+
+      <div class="cmd-group">
+        <div class="cmd-group-title">⛽ Gas</div>
+        <div class="cmd-example" onclick="fillCmd(this)">what's the gas price</div>
+        <div class="cmd-example" onclick="fillCmd(this)">estimate gas for sending 0.1 ETH</div>
+      </div>
+
+      <div class="cmd-group">
+        <div class="cmd-group-title">🔍 Info</div>
+        <div class="cmd-example" onclick="fillCmd(this)">what chain am I on</div>
+        <div class="cmd-example" onclick="fillCmd(this)">show my wallet address</div>
+        <div class="cmd-example" onclick="fillCmd(this)">what's the ETH price</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat -->
+  <div class="chat-wrap">
+    <div class="messages" id="messages">
+      <!-- Welcome message -->
+      <div class="msg bot">
+        <div class="msg-avatar">⚡</div>
+        <div class="msg-bubble">
+          <strong>Hey, I'm NEXUS.</strong> Your on-chain wallet assistant.<br/><br/>
+          Connect your private key in the sidebar, then tell me what to do in plain English.<br/><br/>
+          <span class="badge info">🔒 Your key never leaves this page</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="typing-indicator" id="typingIndicator">
+      <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+    </div>
+
+    <div class="input-bar">
+      <div class="input-row">
+        <textarea class="chat-input" id="chatInput" placeholder="Send 0.01 ETH to 0x... · check balance · gas price..." rows="1"
+          onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button class="send-btn" id="sendBtn" onclick="handleSend()">➤</button>
+      </div>
+      <div class="input-hint">Enter to send · Shift+Enter for new line · Your keys stay local</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── Chain configs ──
+const CHAINS = {
+  ethereum:  { name: 'Ethereum',  symbol: 'ETH',  rpc: 'https://eth.llamarpc.com',                chainId: 1,     explorer: 'https://etherscan.io/tx/' },
+  bsc:       { name: 'BNB Chain', symbol: 'BNB',  rpc: 'https://bsc-dataseed.binance.org',        chainId: 56,    explorer: 'https://bscscan.com/tx/' },
+  polygon:   { name: 'Polygon',   symbol: 'MATIC', rpc: 'https://polygon-rpc.com',                chainId: 137,   explorer: 'https://polygonscan.com/tx/' },
+  arbitrum:  { name: 'Arbitrum',  symbol: 'ETH',  rpc: 'https://arb1.arbitrum.io/rpc',            chainId: 42161, explorer: 'https://arbiscan.io/tx/' },
+  optimism:  { name: 'Optimism',  symbol: 'ETH',  rpc: 'https://mainnet.optimism.io',             chainId: 10,    explorer: 'https://optimistic.etherscan.io/tx/' },
+  avalanche: { name: 'Avalanche', symbol: 'AVAX', rpc: 'https://api.avax.network/ext/bc/C/rpc',   chainId: 43114, explorer: 'https://snowtrace.io/tx/' },
+  base:      { name: 'Base',      symbol: 'ETH',  rpc: 'https://mainnet.base.org',                chainId: 8453,  explorer: 'https://basescan.org/tx/' },
+  fantom:    { name: 'Fantom',    symbol: 'FTM',  rpc: 'https://rpc.ftm.tools',                   chainId: 250,   explorer: 'https://ftmscan.com/tx/' },
+};
+
+// ERC-20 ABI (minimal)
+const ERC20_ABI = [
+  'function transfer(address to, uint256 amount) returns (bool)',
+  'function balanceOf(address owner) view returns (uint256)',
+  'function decimals() view returns (uint8)',
+  'function symbol() view returns (string)',
+  'function name() view returns (string)',
+];
+
+// Common token addresses per chain
+const TOKENS = {
+  ethereum: {
+    USDT: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+    USDC: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    DAI:  '0x6B175474E89094C44Da98b954EedeAC495271d0F',
+    WBTC: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599',
+    LINK: '0x514910771AF9Ca656af840dff83E8264EcF986CA',
+  },
+  bsc: {
+    USDT: '0x55d398326f99059fF775485246999027B3197955',
+    USDC: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d',
+    BUSD: '0xe9e7CEA3DedcA5984780Bafc599bD69ADd087D56',
+  },
+  polygon: {
+    USDT: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F',
+    USDC: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174',
+    DAI:  '0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063',
+  },
+  arbitrum: {
+    USDT: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+    USDC: '0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8',
+  },
+  optimism: {
+    USDT: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58',
+    USDC: '0x7F5c764cBc14f9669B88837ca1490cCa17c31607',
+  },
+  avalanche: {
+    USDT: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7',
+    USDC: '0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E',
+  },
+  base: {
+    USDC: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  },
+  fantom: {
+    USDC: '0x04068DA6C83AFCFA0e13ba15A6696662335D5B75',
+    DAI:  '0x8D11eC38a3EB5E956B052f67Da8Bdc9bef8Abf3E',
+  },
+};
+
+// ── State ──
+let provider = null;
+let wallet = null;
+let currentChain = 'ethereum';
+let pendingTx = null;
+let nativePriceUSD = null;
+
+// ── Chain change ──
+function onChainChange() {
+  currentChain = document.getElementById('chainSelect').value;
+  if (wallet) {
+    provider = new ethers.providers.JsonRpcProvider(CHAINS[currentChain].rpc);
+    wallet = wallet.connect(provider);
+    addBotMsg(`Switched to <strong>${CHAINS[currentChain].name}</strong>. Refreshing balance...`);
+    refreshBalance();
+  } else {
+    addBotMsg(`Chain set to <strong>${CHAINS[currentChain].name}</strong>.`);
+  }
+}
+
+// ── Connect wallet ──
+async function connectWallet() {
+  const pk = document.getElementById('pkInput').value.trim();
+  if (!pk) { addBotMsg('Please paste your private key first.'); return; }
+
+  let key = pk;
+  if (!key.startsWith('0x')) key = '0x' + key;
+
+  if (!/^0x[0-9a-fA-F]{64}$/.test(key)) {
+    addBotMsg('<span class="badge error">✕ Invalid private key format</span> — must be 64 hex characters.');
+    return;
+  }
+
+  try {
+    provider = new ethers.providers.JsonRpcProvider(CHAINS[currentChain].rpc);
+    wallet = new ethers.Wallet(key, provider);
+
+    document.getElementById('pkInput').value = '';
+    document.getElementById('connectForm').style.display = 'none';
+    document.getElementById('walletInfo').style.display = 'block';
+    document.getElementById('walletAddr').textContent = wallet.address;
+    document.getElementById('statusDot').classList.add('connected');
+    document.getElementById('statusText').textContent = wallet.address.slice(0,6)+'...'+wallet.address.slice(-4);
+
+    addBotMsg(`✅ Wallet connected on <strong>${CHAINS[currentChain].name}</strong>!<br/>
+      <div class="tx-confirm-card" style="margin-top:8px">
+        <div class="tx-row"><span class="tx-key">Address</span><span class="tx-val" style="font-size:10px">${wallet.address}</span></div>
+        <div class="tx-row"><span class="tx-key">Chain</span><span class="tx-val green">${CHAINS[currentChain].name}</span></div>
+      </div>
+      <br/>You can now send transactions in plain English. Try: <em>"what's my balance"</em>`);
+
+    await refreshBalance();
+  } catch(e) {
+    addBotMsg(`<span class="badge error">✕ Connection failed</span> — ${e.message}`);
+  }
+}
+
+function disconnectWallet() {
+  wallet = null; provider = null;
+  document.getElementById('connectForm').style.display = 'block';
+  document.getElementById('walletInfo').style.display = 'none';
+  document.getElementById('statusDot').classList.remove('connected');
+  document.getElementById('statusText').textContent = 'Not connected';
+  addBotMsg('Wallet disconnected. Your private key has been cleared from memory.');
+}
+
+async function refreshBalance() {
+  if (!wallet) return;
+  try {
+    const bal = await provider.getBalance(wallet.address);
+    const sym = CHAINS[currentChain].symbol;
+    const formatted = parseFloat(ethers.utils.formatEther(bal)).toFixed(6);
+    document.getElementById('balances').innerHTML = `
+      <div class="balance-row">
+        <span class="balance-sym">${sym}</span>
+        <span class="balance-val">${formatted}</span>
+      </div>
+    `;
+  } catch(e) {}
+}
+
+// ── Toggle key visibility ──
+function toggleKey() {
+  const input = document.getElementById('pkInput');
+  input.classList.toggle('revealed');
+}
+
+// ── NLP Parser ──
+function parseCommand(text) {
+  const t = text.toLowerCase().trim();
+
+  // Balance checks
+  if (/balance|how much|my funds|my wallet/.test(t)) {
+    const addrMatch = text.match(/0x[0-9a-fA-F]{40}/);
+    return { intent: 'balance', address: addrMatch ? addrMatch[0] : null };
+  }
+
+  // Gas price
+  if (/gas price|gas fee|gwei/.test(t)) return { intent: 'gas' };
+
+  // ETH price
+  if (/eth price|price of eth|price of bnb|native price|coin price/.test(t)) return { intent: 'price' };
+
+  // Chain info
+  if (/which chain|what chain|network/.test(t)) return { intent: 'chain' };
+
+  // Wallet address
+  if (/my address|wallet address|show address/.test(t)) return { intent: 'address' };
+
+  // Send / Transfer
+  const sendPattern = /(?:send|transfer|pay)\s+(.*)/i;
+  const sendMatch = text.match(sendPattern);
+  if (sendMatch) {
+    const rest = sendMatch[1];
+    const toAddr = rest.match(/0x[0-9a-fA-F]{40}/);
+    if (!toAddr) return { intent: 'error', msg: 'I need a valid wallet address (0x...) to send to.' };
+
+    // Detect token symbol
+    const tokenMatch = rest.match(/\b(USDT|USDC|DAI|WBTC|BUSD|LINK|FTM|MATIC|AVAX|BNB|ETH)\b/i);
+    const token = tokenMatch ? tokenMatch[1].toUpperCase() : null;
+
+    // USD value: "$5 worth" or "5 dollars"
+    const usdMatch = rest.match(/\$\s*([0-9.]+)|\b([0-9.]+)\s*(?:dollars?|usd)\b/i);
+    if (usdMatch) {
+      return { intent: 'send', usdAmount: parseFloat(usdMatch[1]||usdMatch[2]), to: toAddr[0], token };
+    }
+
+    // Direct amount
+    const amtMatch = rest.match(/([0-9]*\.?[0-9]+)/);
+    if (amtMatch) {
+      return { intent: 'send', amount: parseFloat(amtMatch[1]), to: toAddr[0], token };
+    }
+
+    return { intent: 'error', msg: 'I could not parse the amount. Try: "send 0.01 ETH to 0x..."' };
+  }
+
+  return { intent: 'unknown' };
+}
+
+// ── Handle commands ──
+async function executeCommand(cmd, rawText) {
+  if (!wallet && !['gas','price','chain','unknown'].includes(cmd.intent)) {
+    addBotMsg('⚠️ Please connect your wallet first (paste your private key in the sidebar).');
+    return;
+  }
+
+  showTyping();
+  await sleep(600);
+  hideTyping();
+
+  switch(cmd.intent) {
+
+    case 'balance': {
+      const targetAddr = cmd.address || wallet?.address;
+      if (!targetAddr) { addBotMsg('No address to check. Connect your wallet first.'); return; }
+      try {
+        const bal = await provider.getBalance(targetAddr);
+        const sym = CHAINS[currentChain].symbol;
+        const formatted = parseFloat(ethers.utils.formatEther(bal)).toFixed(6);
+        await refreshBalance();
+        addBotMsg(`
+          <div class="tx-confirm-card">
+            <div class="tx-row"><span class="tx-key">Address</span><span class="tx-val" style="font-size:10px">${targetAddr}</span></div>
+            <div class="tx-row"><span class="tx-key">Network</span><span class="tx-val">${CHAINS[currentChain].name}</span></div>
+            <div class="tx-row"><span class="tx-key">Balance</span><span class="tx-val green"><strong>${formatted} ${sym}</strong></span></div>
+          </div>
+        `);
+      } catch(e) {
+        addBotMsg(`<span class="badge error">✕ RPC error</span> — ${e.message}`);
+      }
+      break;
+    }
+
+    case 'gas': {
+      try {
+        const gasPrice = await provider.getGasPrice();
+        const gwei = parseFloat(ethers.utils.formatUnits(gasPrice, 'gwei')).toFixed(2);
+        const fastGwei = (parseFloat(gwei)*1.2).toFixed(2);
+        addBotMsg(`
+          <strong>⛽ Gas on ${CHAINS[currentChain].name}</strong>
+          <div class="tx-confirm-card" style="margin-top:8px">
+            <div class="tx-row"><span class="tx-key">Standard</span><span class="tx-val yellow">${gwei} Gwei</span></div>
+            <div class="tx-row"><span class="tx-key">Fast</span><span class="tx-val green">${fastGwei} Gwei</span></div>
+            <div class="tx-row"><span class="tx-key">Est. transfer cost</span><span class="tx-val">${(parseFloat(gwei)*21000/1e9).toFixed(6)} ${CHAINS[currentChain].symbol}</span></div>
+          </div>
+        `);
+      } catch(e) {
+        addBotMsg(`<span class="badge error">✕ Could not fetch gas</span>`);
+      }
+      break;
+    }
+
+    case 'price': {
+      try {
+        const chainIds = { ethereum:'ethereum', bsc:'binancecoin', polygon:'matic-network', arbitrum:'ethereum', optimism:'ethereum', avalanche:'avalanche-2', base:'ethereum', fantom:'fantom' };
+        const cgId = chainIds[currentChain] || 'ethereum';
+        const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${cgId}&vs_currencies=usd&include_24hr_change=true`);
+        const data = await res.json();
+        const info = data[cgId];
+        nativePriceUSD = info?.usd;
+        const chg = info?.usd_24h_change?.toFixed(2);
+        const chgColor = info?.usd_24h_change >= 0 ? 'var(--green)' : 'var(--red)';
+        addBotMsg(`
+          <div class="tx-confirm-card">
+            <div class="tx-row"><span class="tx-key">${CHAINS[currentChain].symbol} Price</span><span class="tx-val green"><strong>$${info?.usd?.toLocaleString()}</strong></span></div>
+            <div class="tx-row"><span class="tx-key">24h Change</span><span style="color:${chgColor};font-family:var(--mono);font-size:12px">${chg >= 0 ? '+' : ''}${chg}%</span></div>
+          </div>
+        `);
+      } catch(e) {
+        addBotMsg(`<span class="badge error">✕ Could not fetch price</span>`);
+      }
+      break;
+    }
+
+    case 'chain': {
+      addBotMsg(`You're on <strong>${CHAINS[currentChain].name}</strong> (Chain ID: ${CHAINS[currentChain].chainId}). Native token: <strong>${CHAINS[currentChain].symbol}</strong>.`);
+      break;
+    }
+
+    case 'address': {
+      addBotMsg(`Your wallet address:<br/><code style="font-family:var(--mono);font-size:12px;color:var(--green);word-break:break-all">${wallet.address}</code>`);
+      break;
+    }
+
+    case 'send': {
+      await prepareSend(cmd);
+      break;
+    }
+
+    case 'error': {
+      addBotMsg(`⚠️ ${cmd.msg}`);
+      break;
+    }
+
+    default: {
+      addBotMsg(`I didn't quite understand that. Try commands like:<br/>
+        <span class="badge info">send 0.01 ETH to 0x...</span><br/>
+        <span class="badge info">what's my balance</span><br/>
+        <span class="badge info">gas price</span><br/>
+        <span class="badge info">what's the ETH price</span>`);
+    }
+  }
+}
+
+// ── Prepare send ──
+async function prepareSend(cmd) {
+  const chain = CHAINS[currentChain];
+  const isNative = !cmd.token || cmd.token === chain.symbol;
+  let amountEther = cmd.amount;
+
+  // If USD amount, convert
+  if (cmd.usdAmount != null) {
+    if (!nativePriceUSD) {
+      try {
+        const cgIds = { ethereum:'ethereum', bsc:'binancecoin', polygon:'matic-network', arbitrum:'ethereum', optimism:'ethereum', avalanche:'avalanche-2', base:'ethereum', fantom:'fantom' };
+        const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${cgIds[currentChain]}&vs_currencies=usd`);
+        const data = await res.json();
+        nativePriceUSD = Object.values(data)[0]?.usd;
+      } catch(e) {}
+    }
+    if (!nativePriceUSD) {
+      addBotMsg(`<span class="badge error">✕ Could not fetch ${chain.symbol} price to convert USD amount. Specify amount in ${chain.symbol} instead.</span>`);
+      return;
+    }
+    amountEther = cmd.usdAmount / nativePriceUSD;
+  }
+
+  // Check if ERC-20 token
+  let tokenContract = null;
+  let tokenDecimals = 18;
+  let tokenSymbol = chain.symbol;
+
+  if (!isNative) {
+    const chainTokens = TOKENS[currentChain] || {};
+    const tokenAddr = chainTokens[cmd.token];
+    if (!tokenAddr) {
+      addBotMsg(`<span class="badge error">✕ Token ${cmd.token} not found on ${chain.name}</span>. Supported tokens: ${Object.keys(chainTokens).join(', ')}`);
+      return;
+    }
+    tokenContract = new ethers.Contract(tokenAddr, ERC20_ABI, wallet);
+    try {
+      tokenDecimals = await tokenContract.decimals();
+      tokenSymbol = cmd.token;
+    } catch(e) {}
+  }
+
+  // Get gas estimate
+  let gasEstimate = '~21,000';
+  let gasCost = '?';
+  try {
+    const gasPrice = await provider.getGasPrice();
+    const gasUnits = isNative ? 21000 : 65000;
+    gasCost = parseFloat(ethers.utils.formatEther(gasPrice.mul(gasUnits))).toFixed(6);
+    gasEstimate = gasUnits.toLocaleString();
+  } catch(e) {}
+
+  // Build confirm card
+  const displayAmount = amountEther?.toFixed(6) || '?';
+  const usdStr = cmd.usdAmount ? ` (~$${cmd.usdAmount})` : '';
+
+  pendingTx = { cmd, amountEther, tokenContract, tokenDecimals, tokenSymbol, isNative };
+
+  const confirmId = 'confirm-' + Date.now();
+  addBotMsg(`
+    <strong>⚠️ Confirm Transaction</strong>
+    <div class="tx-confirm-card">
+      <div class="tx-row"><span class="tx-key">Action</span><span class="tx-val yellow">Send ${tokenSymbol}</span></div>
+      <div class="tx-row"><span class="tx-key">Amount</span><span class="tx-val green"><strong>${displayAmount} ${tokenSymbol}${usdStr}</strong></span></div>
+      <div class="tx-row"><span class="tx-key">To</span><span class="tx-val" style="font-size:10px">${cmd.to}</span></div>
+      <div class="tx-row"><span class="tx-key">Network</span><span class="tx-val">${chain.name}</span></div>
+      <div class="tx-row"><span class="tx-key">Est. Gas</span><span class="tx-val">${gasEstimate} units · ~${gasCost} ${chain.symbol}</span></div>
+    </div>
+    <div class="tx-actions">
+      <button class="btn-confirm" id="${confirmId}-yes" onclick="confirmSend('${confirmId}')">✓ CONFIRM</button>
+      <button class="btn-cancel" onclick="cancelSend('${confirmId}')">✕ CANCEL</button>
+    </div>
+  `);
+}
+
+async function confirmSend(confirmId) {
+  document.getElementById(confirmId+'-yes').disabled = true;
+  const tx = pendingTx;
+  if (!tx) return;
+
+  showTyping();
+  try {
+    let txResponse;
+    if (tx.isNative) {
+      txResponse = await wallet.sendTransaction({
+        to: tx.cmd.to,
+        value: ethers.utils.parseEther(tx.amountEther.toString()),
+      });
+    } else {
+      const amount = ethers.utils.parseUnits(tx.amountEther.toString(), tx.tokenDecimals);
+      txResponse = await tx.tokenContract.transfer(tx.cmd.to, amount);
+    }
+
+    hideTyping();
+    const explorer = CHAINS[currentChain].explorer;
+    addBotMsg(`
+      <span class="badge success">✓ Transaction Sent!</span>
+      <div class="tx-confirm-card" style="margin-top:10px">
+        <div class="tx-row"><span class="tx-key">Hash</span>
+          <a href="${explorer}${txResponse.hash}" target="_blank" class="tx-hash-link">${txResponse.hash.slice(0,18)}...↗</a>
+        </div>
+        <div class="tx-row"><span class="tx-key">Status</span><span class="tx-val yellow">Pending confirmation...</span></div>
+      </div>
+    `);
+
+    // Wait for confirmation
+    addBotMsg(`<span class="badge pending">⏳ Waiting for on-chain confirmation...</span>`);
+    const receipt = await txResponse.wait();
+    addBotMsg(`
+      <span class="badge success">✅ Confirmed in block #${receipt.blockNumber}</span>
+      <div class="tx-confirm-card" style="margin-top:8px">
+        <div class="tx-row"><span class="tx-key">Gas used</span><span class="tx-val">${receipt.gasUsed.toString()}</span></div>
+        <div class="tx-row"><span class="tx-key">View</span>
+          <a href="${explorer}${txResponse.hash}" target="_blank" class="tx-hash-link">Open in explorer ↗</a>
+        </div>
+      </div>
+    `);
+    await refreshBalance();
+
+  } catch(e) {
+    hideTyping();
+    addBotMsg(`<span class="badge error">✕ Transaction failed</span> — ${e.reason || e.message}`);
+  }
+  pendingTx = null;
+}
+
+function cancelSend(confirmId) {
+  pendingTx = null;
+  addBotMsg('Transaction cancelled. ✓');
+}
+
+// ── UI helpers ──
+function addBotMsg(html) {
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  div.innerHTML = `<div class="msg-avatar">⚡</div><div class="msg-bubble">${html}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addUserMsg(text) {
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  div.innerHTML = `<div class="msg-avatar">👤</div><div class="msg-bubble">${escHtml(text)}</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function showTyping() { document.getElementById('typingIndicator').classList.add('show'); }
+function hideTyping() { document.getElementById('typingIndicator').classList.remove('show'); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function escHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function fillCmd(el) {
+  const input = document.getElementById('chatInput');
+  input.value = el.textContent;
+  input.focus();
+  autoResize(input);
+}
+
+async function handleSend() {
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+  autoResize(input);
+  addUserMsg(text);
+  const cmd = parseCommand(text);
+  await executeCommand(cmd, text);
+}
+</script>
+</body>
+</html>
+
